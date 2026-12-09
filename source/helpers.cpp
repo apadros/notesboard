@@ -23,7 +23,7 @@ program_external note* CreateNote(vector pos, char* title, char* text) {
 	note* n = (note*)Allocate(current->notes);
 	Assert(n != Null);
 
-	n->text = AllocateTextBody(pos.x, pos.y, NoteMinWidth, NoteTextBorder, NoteTextHeight, Null,
+	n->text = AllocateTextBody(pos.x, pos.y, NoteMinWidth, NoteTextBorderOffset, NoteTextHeight, Null,
 														 TextBodyFlagLetters | TextBodyFlagBulletPoints | TextBodyFlagNewlines | TextBodyFlagLeftAligned);
 	if(text != Null) {
 		Insert((char*)text, Null, n->text, 0);
@@ -32,7 +32,7 @@ program_external note* CreateNote(vector pos, char* title, char* text) {
 
 	if(title != Null) {
 		auto textRec = GetTextRectangle(n->text);
-		n->title = AllocateTextBody(textRec.left, GetTopRight(textRec).y, textRec.width, NoteTextBorder, NoteTitleTextHeight, Null, TextBodyFlagLetters);
+		n->title = AllocateTextBody(textRec.left, GetTopRight(textRec).y, textRec.width, NoteTextBorderOffset, NoteTitleTextHeight, Null, TextBodyFlagLetters);
 		Insert((char*)title, GetLength(title), n->title, 0);
 		UpdateNoteContainers(n);
 	}
@@ -46,15 +46,15 @@ program_external board* CreateBoard(vector pos, char* text) {
 	
 	auto* current = GetCurrentBoard();
 
-	if(IsValid(b->boards) == false)
-		b->boards = AllocatePool(sizeof(board));
+	if(IsValid(current->boards) == false)
+		current->boards = AllocatePool(sizeof(board));
 	
 	board* b = (board*)Allocate(current->boards);
 	Assert(b != Null);
 	
 	b->pos = pos;
 	
-	b->title = AllocateTextBody(pos.x, pos.y - NoteTextHeight - NoteTextBorder * 2, BoardIconSize, NoteTextBorder, NoteTextHeight, Null, TextBodyFlagLetters); 
+	b->title = AllocateTextBody(pos.x, pos.y - NoteTextHeight - NoteTextBorderOffset * 2, BoardIconSize, NoteTextBorderOffset, NoteTextHeight, Null, TextBodyFlagLetters); 
 	if(text == Null)
 		Insert("Folder", Null, b->title, Null);
 	else
@@ -63,7 +63,7 @@ program_external board* CreateBoard(vector pos, char* text) {
 	b->canvas.colour = CreateColourUI8(200, 200, 200);
 	b->canvas.scale = 1.0f;
 
-	return f;
+	return b;
 }
 
 program_external void UpdateNoteContainers(note* n) {
@@ -122,23 +122,23 @@ program_external rectangle GetNoteOverallRectangle(note* n) {
 }
 
 program_external bool MouseIsWithinToolbar(win32_state& osState) {
-	return Overlap(osprogramState.mousePos.x, osprogramState.mousePos.y, UnpackRectangle(programState.toolBar.background));
+	return Overlap(osState.mousePos.x, osState.mousePos.y, UnpackRectangle(programState.toolBar.background));
 }
 
 program_external bool MouseOverlapsGUI(win32_state& osState, rectangle& r) {
-	return Overlap(osprogramState.mousePos.x, osprogramState.mousePos.y, UnpackRectangle(r));
+	return Overlap(osState.mousePos.x, osState.mousePos.y, UnpackRectangle(r));
 }
 
 program_external bool MouseIsWithinCanvasSpace(win32_state& osState) {
-	return osprogramState.mousePos.x > GetTopRight(GetToolBar()->background).x && osprogramState.mousePos.y < GetTitleTextBody().container.bottom;
+	return osState.mousePos.x > GetTopRight(GetToolBar()->background).x && osState.mousePos.y < GetTitleTextBody().container.bottom;
 }
 
 program_external bool MouseOverlapsCanvas(win32_state& osState, rectangle& r) {
 	// Check first if within GUI space
-	if(osprogramState.mousePos.x <= GetTopRight(GetToolBar()->background).x || osprogramState.mousePos.y >= GetTitleTextBody().container.bottom)
+	if(osState.mousePos.x <= GetTopRight(GetToolBar()->background).x || osState.mousePos.y >= GetTitleTextBody().container.bottom)
 		return false;
 	
-	auto pos = ConvertToCanvasSpace(osprogramState.mousePos);
+	auto pos = ConvertToCanvasSpace(osState.mousePos);
 	return Overlap(pos.x, pos.y, UnpackRectangle(r));
 }
 
@@ -179,9 +179,10 @@ program_external bool NoteIsBeingUpdated() {
 }
 
 program_external vector ConvertToCanvasSpace(f32 x, f32 y) {
+	auto* b = GetCurrentBoard();
 	vector p = {};
-	p.x = (x - programState.canvas.translation.x) / programState.canvas.scale;
-	p.y = (y - programState.canvas.translation.y) / programState.canvas.scale;
+	p.x = (x - b->canvas.translation.x) / b->canvas.scale;
+	p.y = (y - b->canvas.translation.y) / b->canvas.scale;
 	return p;
 }
 
@@ -190,9 +191,10 @@ program_external vector ConvertToCanvasSpace(vector pos) {
 }
 
 program_external vector ConvertToViewportSpace(vector pos) {
+	auto* b = GetCurrentBoard();
 	vector p = {};
-	p.x = pos.x * programState.canvas.scale + programState.canvas.translation.x;
-	p.y = pos.y * programState.canvas.scale + programState.canvas.translation.y;
+	p.x = pos.x * b->canvas.scale + b->canvas.translation.x;
+	p.y = pos.y * b->canvas.scale + b->canvas.translation.y;
 	return p;
 }
 
@@ -201,8 +203,6 @@ program_external void SetGUIProjectionMatrix() {
 	glLoadIdentity();
 	AssertOpenGL();
 
-	static ui32 counter = 0;
-	counter++;
 	auto size = Win32GetProgramWindowClientSize();
 	Assert(size.width > 0 && size.height > 0);
 	glOrtho(0, size.width, 0, size.height, -1, 1);
@@ -211,10 +211,11 @@ program_external void SetGUIProjectionMatrix() {
 
 program_external void SetCanvasProjetionMatrix() {
 	SetGUIProjectionMatrix();
-	if(programState.canvas.scale != 1.0f)
-		glScalef(programState.canvas.scale, programState.canvas.scale, 1.0f);
-	if(programState.canvas.translation.x != 0 || programState.canvas.translation.y != 0)
-		glTranslatef(programState.canvas.translation.x / programState.canvas.scale, programState.canvas.translation.y / programState.canvas.scale, Null);
+	auto* b = GetCurrentBoard();
+	if(b->canvas.scale != 1.0f)
+		glScalef(b->canvas.scale, b->canvas.scale, 1.0f);
+	if(b->canvas.translation.x != 0 || b->canvas.translation.y != 0)
+		glTranslatef(b->canvas.translation.x / b->canvas.scale, b->canvas.translation.y / b->canvas.scale, Null);
 	AssertOpenGL();
 }
 
@@ -319,9 +320,9 @@ program_external void OpenColourPanel() {
 		
 	// Custom colour save button
 	{
-		f32 width = GetTextRenderSize("Save", 4, NoteTextHeight).width + NoteTextBorder * 2;
+		f32 width = GetTextRenderSize("Save", 4, NoteTextHeight).width + NoteTextBorderOffset * 2;
 		f32 left = panel->frame.left + panel->frame.width - ColourPanelEdgeOffset - width;
-		f32 height = NoteTextHeight + NoteTextBorder * 2;
+		f32 height = NoteTextHeight + NoteTextBorderOffset * 2;
 		f32 centerY = GetColourPanelWheelRectangle().bottom - ColourPanelEdgeOffset - ColourPanelFavouritesLayerHeight / 2;
 		panel->save = AllocateButton(left, centerY - height / 2, width, height, "Save", Null, NoteTextHeight, ColourPanelButtonsHighlightRGBA);
 		panel->favouriteSelected = Null;
@@ -551,19 +552,19 @@ program_external void DeleteNote(note* n) {
 	if(IsValid(n->title) == true)
 		FreeText(n->title);
 	FreeText(n->text);
-	Deallocate(n, programState.notes.memory);
+	Deallocate(n, GetCurrentBoard()->notes);
 }
 
 program_external board* MouseOverlapsBoard(win32_state& osState) {
 	if(MouseIsWithinCanvasSpace(osState) == false)
 		return Null;
 	
-	auto mousePos = ConvertToCanvasSpace(osprogramState.mousePos);
-	BeginBoardsMemoryLoop(allocated, f) {
+	auto mousePos = ConvertToCanvasSpace(osState.mousePos);
+	BeginBoardsMemoryLoop(allocated, b) {
 		if(*allocated == true) {
-			Assert(IsValid(f->text) == true);
-			if(Overlap(UnpackVector(mousePos), UnpackVector(f->pos), BoardIconSize, BoardIconSize) == true || Overlap(UnpackVector(mousePos), UnpackRectangle(GetTextRectangle(f->text))) == true) // The folder itself or the text
-				return f;
+			Assert(IsValid(b->title) == true);
+			if(Overlap(UnpackVector(mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true || Overlap(UnpackVector(mousePos), UnpackRectangle(GetTextRectangle(b->title))) == true) // The folder itself or the text
+				return b;
 		}
 	}
 	EndBoardsMemoryLoop()
@@ -574,12 +575,13 @@ program_external board* MouseOverlapsBoard(win32_state& osState) {
 program_external void OpenBoard(board* b) {
 	Assert(b != Null);
 	
-	PushPtr(b);
+	PushPointer(b, programState.directories); // @WIP @TODO - This currently stores a full copy of the target board, need to store only the pointer
+	b = GetCurrentBoard();
 	
 	// Update text_body container and text to title bar dimensions
-	b->textHeight = TitleBarTextHeight;
-	b->container = CreateRectangle(0, GetTopMenu()->background.bottom - TitleBarHeight, Win32GetProgramWindowClientSize().width, TitleBarHeight);
-	b->textBorderOffset = (b->container.height - b->textHeight) / 2;
+	b->title.textHeight = TitleBarTextHeight;
+	b->title.container = CreateRectangle(0, GetTopMenu()->background.bottom - TitleBarHeight, Win32GetProgramWindowClientSize().width, TitleBarHeight);
+	b->title.textBorderOffset = (b->title.container.height - b->title.textHeight) / 2;
 	
 	auto* state = &programState;
 	
@@ -604,11 +606,11 @@ program_external void CloseCurrentBoard() {
 		auto* b = GetCurrentBoard();
 		
 		// Update text_body container and text to icon dimensions
-		b->textHeight = NoteTextHeight;
-		b->container = CreateRectangle(b->pos.x, b->pos.y - NoteTextHeight - NoteTextBorder * 2, BoardIconSize, BoardIconSize);
-		b->textBorderOffset = (b->container.height - b->textHeight) / 2;
+		b->title.textHeight = NoteTextHeight;
+		b->title.container = CreateRectangle(b->pos.x, b->pos.y - NoteTextHeight - NoteTextBorderOffset * 2, BoardIconSize, BoardIconSize);
+		b->title.textBorderOffset = (b->title.container.height - b->title.textHeight) / 2;
 		
-		Pop(sizeof(board), programState.directories);
+		Pop(sizeof(board), programState.directories); // @WIP @TODO - This currently pops a full copy of the target board, need to pop only a pointer
 		
 		b = GetCurrentBoard();
 			
@@ -619,19 +621,19 @@ program_external void CloseCurrentBoard() {
 		b->canvas.scale = 1.0f;
 		
 		// If we're back to the very first board, remove back button
-		if(GetCurrentBoard() == GetMemory(programState.directories)) {
+		if(b == GetMemory(programState.directories)) {
 			Assert(IsValid(programState.backButton) == true);
 			FreeButtonText(programState.backButton);
-			SetInvalid(bar->backButton);
+			SetInvalid(programState.backButton);
 		}
 	}
 }
 
-program_external char* GetBoardTitle(board* f) {
-	Assert(f != Null);
-	auto length = GetTextLength(f->text);
+program_external char* GetBoardTitle(board* b) {
+	Assert(b != Null);
+	auto length = GetTextLength(b->title);
 	if(length > 0)
-		return AllocateString(GetText(f->text), length);
+		return AllocateString(GetText(b->title), length);
 	else
 		return Null;
 }
@@ -644,6 +646,7 @@ program_external void UpdateTitleText(string_args(text)) {
 	Insert(text, stringArgsLength(text), tb, 0);
 }
 
+// @WIP @TODO - Need to make it so initial board is stored fully, whereas from the second onwards only the pointer is stored
 program_external char* GetTitleText() {
 	auto& tb = GetCurrentBoard()->title;
 	if(GetTextLength(tb) > 0)
@@ -659,7 +662,7 @@ program_external text_body& GetTitleTextBody() {
 program_external board* GetCurrentBoard() {
 	Assert(programState.directories.size >= sizeof(board));
 	ui8* mem = (ui8*)GetEnd(programState.directories) - sizeof(board);
-	Assert(mem >= GetMmeory(programState.directories));
+	Assert(mem >= GetMemory(programState.directories));
 	return (board*)mem;
 }
 

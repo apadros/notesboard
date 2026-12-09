@@ -517,7 +517,7 @@ GUIAppEntryPoint(instance) {
 		}
 		else if(GetColourPanel()->display == false && ButtonClicked(GetToolBar()->colourPanel, osState) == true) // Open colour panel
 			OpenColourPanel();
-		else if(ButtonClicked(GetToolBar()->CreateBoard, osState) == true) {
+		else if(ButtonClicked(GetToolBar()->CreateBoard, osState) == true) { // Create new board
 			auto pos = ConvertToCanvasSpace(0, osState.mousePos.y - NoteMinHeight / 2);
 			auto* f = CreateBoard(pos, Null);
 			programState.currentSelection = GetOffset(f, GetCurrentBoard()->boards.memory);
@@ -609,9 +609,9 @@ GUIAppEntryPoint(instance) {
 			// Check if dropped into another board
 			auto* f = MouseOverlapsBoard(osState);
 			if(f != Null) {
-				// Temporarily switch to target folder and create new note, then delete old one
+				// Temporarily switch to target board and create new note, then delete old one
 				OpenBoard(f);
-				CreateNote( // Create on target folder memory
+				CreateNote( // Create on target board memory
 									  NullVector, 
 									  NoteHasTitle(n) == true ? GetText(n->title) : Null, 
 									  GetTextLength(n->text) > 0 ? GetText(n->text) : Null);
@@ -657,8 +657,8 @@ GUIAppEntryPoint(instance) {
 		if(NoteTextIsBeingUpdated() == true || NoteTitleIsBeingUpdated() == true)
 			UpdateNoteContainers(GetCurrentNote());
 		
-		// @SECTION - Folders
-		if(osState.mouseLeftDoubleClick == true && MouseOverlapsBoard(osState) != Null) { // Open or rename folder
+		// @SECTION - Boards
+		if(osState.mouseLeftDoubleClick == true && MouseOverlapsBoard(osState) != Null) { // Open or rename board
 			auto* b = MouseOverlapsBoard(osState);
 			if(Overlap(UnpackVector(osState.mousePos), UnpackRectangle(GetTextRectangle(b->title))) == true) // Rename
 				BeginTextUpdate(b->title, osState.mousePos);
@@ -667,13 +667,13 @@ GUIAppEntryPoint(instance) {
 		}
 		else if(Win32MouseLeftDownThisFrame(osState) == true && MouseIsWithinCanvasSpace(osState) == true) { // Check for selection
 			vector mousePos = ConvertToCanvasSpace(osState.mousePos);
-			BeginBoardsMemoryLoop(allocated, f) {
+			BeginBoardsMemoryLoop(allocated, b) {
 				if(*allocated == true) {
-					Assert(IsValid(f->text) == true);
-					if(Overlap(UnpackVector(mousePos), UnpackVector(f->pos), BoardIconSize, BoardIconSize) == true) { // Select folder itself
+					Assert(IsValid(b->title) == true);
+					if(Overlap(UnpackVector(mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true) { // Select board itself
 						if(TextIsBeingUpdated() == true)
 							EndTextUpdate();
-						programState.currentSelection = GetOffset(f, GetCurrentBoard()->boards.memory);
+						programState.currentSelection = GetOffset(b, GetCurrentBoard()->boards.memory);
 						programState.state = program_state::BoardMoving;
 						BreakBoardsMemoryLoop();
 					}
@@ -681,37 +681,37 @@ GUIAppEntryPoint(instance) {
 			}
 			EndBoardsMemoryLoop()
 		}
-		else if(programState.state == program_state::BoardSelected && textUpdatePipelineData.bodyBeingUpdatedThisFrame == &(((board*)GetMemory(programState.currentSelection))->title) == true) { // If EndTextUpdate() is called while editing a folder's text
-			auto* f = (board*)GetMemory(programState.currentSelection);
-			if(GetTextLength(f->text) == 0)
-				Insert("Folder", 6, f->text, 0);
+		else if(programState.state == program_state::BoardSelected && textUpdatePipelineData.bodyBeingUpdatedThisFrame == &(((board*)GetMemory(programState.currentSelection))->title) == true) { // If EndTextUpdate() is called while editing a board's text
+			auto* b = (board*)GetMemory(programState.currentSelection);
+			if(GetTextLength(b->title) == 0)
+				Insert("Folder", 6, b->title, 0);
 		}
-		else if(programState.state == program_state::BoardMoving) { // Moving
-			auto* f = (board*)GetMemory(programState.currentSelection);
-			Assert(f != Null);
+		else if(programState.state == program_state::BoardCreated || programState.state == program_state::BoardMoving) { // Moving
+			auto* b = (board*)GetMemory(programState.currentSelection);
+			Assert(b != Null);
 			
 			if(osState.mouseLeftDown == true) { // Moving
-				// When moving a new folder outside of the toolbar, ensure it can't be moved back in
-				vector newPosCanvas = f->pos + ConvertToCanvasSpace(osState.mouseTranslation);
+				// When moving a new board outside of the toolbar, ensure it can't be moved back in
+				vector newPosCanvas = b->pos + ConvertToCanvasSpace(osState.mouseTranslation);
 				
 				if(programState.state == program_state::BoardCreated) {
 					f32 toolbarEdgeCanvas = ConvertToCanvasSpace(programState.toolBar.background.left + programState.toolBar.background.width, Null).x;
 					if(newPosCanvas.x >= toolbarEdgeCanvas)
-						programState.state = program_state::Moving;
+						programState.state = program_state::BoardMoving;
 				}
 				
-				vector delta = newPosCanvas - f->pos;
-				f->pos += delta;
-				f->text.container.pos += delta;
+				vector delta = newPosCanvas - b->pos;
+				b->pos += delta;
+				b->title.container.pos += delta;
 			}
 			else { // Drop
-				programState.folders.moving = false;
+				programState.state = program_state::BoardSelected;
 	
-				// If the folderwas just created, drop it outside of the toolbar
+				// If the board was just created, drop it outside of the toolbar
 				f32 toolbarEdgeCanvas = ConvertToCanvasSpace(programState.toolBar.background.left + programState.toolBar.background.width, Null).x;
-				if(f->pos.x < toolbarEdgeCanvas && programState.state == program_state::BoardCreated) {
-					f->pos.x = toolbarEdgeCanvas;
-					f->text.container.left = toolbarEdgeCanvas;
+				if(b->pos.x < toolbarEdgeCanvas && programState.state == program_state::BoardCreated) {
+					b->pos.x = toolbarEdgeCanvas;
+					b->title.container.left = toolbarEdgeCanvas;
 				}
 	
 				programState.state = program_state::BoardSelected;
@@ -720,19 +720,21 @@ GUIAppEntryPoint(instance) {
 		
 		// @SECTION - Update scaling
 		if(osState.mouseWheelRotation != 0.0f) {
-			auto mousePosPre = ConvertToCanvasSpace(osState.mousePos);
-			programState.canvas.scale += osState.mouseWheelRotation / 10;
-			if(programState.canvas.scale <= 0.0f)
-				programState.canvas.scale = 0.1f;
+			auto* b = GetCurrentBoard();
+			auto  mousePosPre = ConvertToCanvasSpace(osState.mousePos);
+			b->canvas.scale += osState.mouseWheelRotation / 10;
+			if(b->canvas.scale <= 0.0f)
+				b->canvas.scale = 0.1f;
 			auto   mousePosPost = ConvertToCanvasSpace(osState.mousePos);
 			vector mouseTranslationCanvas = mousePosPost - mousePosPre;
-			programState.canvas.translation += mouseTranslationCanvas * programState.canvas.scale;
+			b->canvas.translation += mouseTranslationCanvas * b->canvas.scale;
 		}
 
 		// @SECTION - Update translations
 		if(osState.mouseRightDown == true && (osState.mouseTranslation.x != 0 || osState.mouseTranslation.y != 0)) {
-			programState.canvas.translation.x += osState.mouseTranslation.x;
-			programState.canvas.translation.y += osState.mouseTranslation.y;
+			auto* b = GetCurrentBoard();
+			b->canvas.translation.x += osState.mouseTranslation.x;
+			b->canvas.translation.y += osState.mouseTranslation.y;
 		}
 
 		// Use gotos to keep things tidy instead of if else everywhere
@@ -740,24 +742,23 @@ GUIAppEntryPoint(instance) {
 		
 		// Render canvas background
 		SetGUIProjectionMatrix();
-		DrawRectangleFull(0, 0, canvas.width, canvas.height, UnpackColourUI8(programState.canvas.colour), 1);
+		DrawRectangleFull(0, 0, Win32GetProgramWindowClientSize().width, Win32GetProgramWindowClientSize().height, UnpackColourUI8(GetCurrentBoard()->canvas.colour), 1);
 		
 		SetCanvasProjetionMatrix();
 		
-		// @SECTION - Render folders
-		BeginBoardsMemoryLoop(allocated, f) {
+		// @SECTION - Render boards
+		BeginBoardsMemoryLoop(allocated, b) {
 			if(*allocated == true) {
-				if(programState.notes.moving == true && Overlap(UnpackVector(osState.mousePos), UnpackVector(f->pos), BoardIconSize, BoardIconSize) == true) // If moving a note and overlaps with folder
-					DrawRectangleFull(UnpackVector(f->pos), BoardIconSize, BoardIconSize, 255, 0, 0); // Render red
+				if(programState.state == program_state::NoteMoving && Overlap(UnpackVector(osState.mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true) // If moving a note and overlaps with board
+					DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 255, 0, 0); // Render red
 				else
-					DrawRectangleFull(UnpackVector(f->pos), BoardIconSize, BoardIconSize, 0, 255, 0);
-				Assert(IsValid(f->text) == true);
-				Render(f->text);
+					DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 0, 255, 0); // Render green
+				Assert(IsValid(b->title) == true);
+				Render(b->title);
 			}
 		}
 		EndBoardsMemoryLoop();
 
-		
 		// @SECTION - Render notes
 		BeginNotesMemoryLoop(allocated, n) {
 			if(*allocated == true) {
@@ -772,7 +773,7 @@ GUIAppEntryPoint(instance) {
 			}
 		}
 		EndNotesMemoryLoop();
-		if(GetCurrentNote() != Null && programState.notes.justCreated == false) // Draw border on a selected note
+		if(GetCurrentNote() != Null && programState.state == program_state::NoteCreated) // Draw border on a selected note
 			DrawRectangleBorder(UnpackRectangle(GetNoteOverallRectangle(GetCurrentNote())), UIBorderThickness, 0, 0, 0);
 
 		// @TODO - Is Win32GetMousePoswidthinClient() needed anymore?
@@ -814,7 +815,7 @@ GUIAppEntryPoint(instance) {
 			AssertOpenGL();
 		}
 
-		// @SECTION - Render the ritle bar
+		// @SECTION - Render the title bar
 		{
 			auto& tb = GetTitleTextBody();
 			DrawRectangleFull(UnpackRectangle(tb.container), 255, 255, 255, 1);
@@ -822,11 +823,8 @@ GUIAppEntryPoint(instance) {
 				Render(tb);
 			
 			// Back button
-			{
-				auto& b = GetTitleBar()->backButton;
-				if(IsValid(b) == true)
-					Render(b, UIBorderThickness, osState.mousePos, true);
-			}
+			if(IsValid(programState.backButton) == true)
+				Render(programState.backButton, UIBorderThickness, osState.mousePos, true);
 
 			// Draw separator
 			glLineWidth(UIBorderThickness);
@@ -846,7 +844,7 @@ GUIAppEntryPoint(instance) {
 			DrawRectangleBorder(UnpackRectangle(rec), UIBorderThickness, 0, 0, 0);
 		}
 		
-		// If a folde was just created, draw in front of the tool bar
+		// If a board was just created, draw in front of the tool bar
 		if(GetMemory(programState.currentSelection) != Null && programState.state == program_state::BoardCreated) {
 			SetCanvasProjetionMatrix();
 			auto* f = (board*)GetMemory(programState.currentSelection);

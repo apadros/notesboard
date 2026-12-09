@@ -28,8 +28,8 @@ struct board {
 	} 			 canvas; // Treated as the GL projection matrix, initially takes up entire viewport, including title and tool bars
 };
 
-#define BeginBoardsMemoryLoop(_allocatedBoolPtrID, _folderID) BeginMemoryPoolLoop(GetCurrentBoard()->folders, _allocatedBoolPtrID, _memPtrID) \
-																														     board* _folderID = (board*)_memPtrID;
+#define BeginBoardsMemoryLoop(_allocatedBoolPtrID, _boardID) BeginMemoryPoolLoop(GetCurrentBoard()->boards, _allocatedBoolPtrID, _memPtrID) \
+																														     board* _boardID = (board*)_memPtrID;
 #define BreakBoardsMemoryLoop()													     	break
 #define EndBoardsMemoryLoop() 													      EndMemoryPoolLoop()
 

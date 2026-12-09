@@ -26,15 +26,10 @@ Functionality
 	- Position mouse cursor more accurately on text body when double clicking it - currently works but is somewhat inaccurate
 		- Change the mouse image to the cursor and back
 	- Setting a custom colour for the note background
-	- Boards / folders @WIP
-		- @WIP - Restructuring
-			- Changing title bar to be the board's text_body, to be repositioned and resized when opening / closing a board @TEST
-			- Separating core program structure from boards @UPDATE
-			- Current board will be starting point in directories stack, GetCurrentBoard() should return pointer to stack memory @TEST
-			- Updating board title should update current board's text_body contents @TEST
-			- Saving and loading need redoing - need to store board within boards etc
-			- Reset all matrix transformations when opening and closing boards @TEST
-			- Changing the board title when inside a folder should change the folder text when going back @TEST
+	- Boards @WIP
+		- Saving and loading need redoing - need to store board within boards etc
+		- Reset all matrix transformations when opening and closing boards @TEST
+		- Currently storing a copy of the board instead of the pointer within programStat.directories - fix @WIP
 	- Text container colours
 	- Horizontal (main) menu under the program title bar
 		- Bug where option continues to be highlighted when moving the mouse to the window title
