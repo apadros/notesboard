@@ -363,17 +363,47 @@ GUIAppEntryPoint(instance) {
 
 				char* path = SaveFileAsGUI(Null, Null, "Bola boards\0*.bb\0\0", Null); // Get save file path
 				if(path != Null) {
-					#if 0
+					// @WIP
 					auto memory = AllocateStack();
-
-					// Store board title
+					
+					// @TODO - For each board, loop and store all notes, loop and store all boards
+					
+					// Start with base board
 					{
-						auto text = GetTitleText();
+						auto* current = (board*)GetMemory(programState.directories);
+						PushInstance(current->pos, memory);
+						
+						char* text = GetTitleText(current);
 						if(text != Null) {
-							Push(text, Null, false, memory);
-							Push(Null, true, memory);
+							Push(text, Null, true, memory);
 							Free(text);
 						}
+						
+						// Store notes
+						BeginNotesMemoryLoop(current->notes, allocated, n) {
+							if(*allocated == true) {
+								// @WIP - We need a way to indicate if note has stored a title
+								if(NoteHasTitle(n) == true && GetTextLength(n->title) > 0) { // Store title
+									char* text = GetText(n->title);
+									auto  length = GetTextLength(n->title);
+									// @WIP - Store
+								}
+								
+								// @WIP - We need a way to indicate if note has stored text
+								if(GetTextLength(n->text) > 0) {
+									char* text = GetText(n->text);
+									auto  length = GetTextLength(n->text);
+									
+								}
+							}
+						}
+						EndNotesMemoryLoop();
+						
+						// @WIP - Store boards
+						BeginBoardsMemoryLoop(current->boards, allocated, b) {
+							
+						}
+						EndBoardsMemoryLoop();
 					}
 					
 					// Store custom colours
@@ -392,31 +422,33 @@ GUIAppEntryPoint(instance) {
 					}
 					
 					// Notes
-					BeginNotesMemoryLoop(allocated, n) {
-						if(*allocated == true) {
-							// Store the pos
-							f32* f = PushType(f32, memory);
-							*f = n->text.container.pos.x;
-							f = PushType(f32, memory);
-							*f = n->text.container.pos.y;
-
-							// Text contents
-							if(NoteHasTitle(n) == true)
-								Push(GetText(n->title), false, memory);
-							Push(Null, true, memory);
-
-							if(GetTextLength(n->text) > 0)
-								Push(GetText(n->text), false, memory);
-							Push(Null, true, memory);
+					{
+						auto* current = GetCurrentBoard();
+						BeginNotesMemoryLoop(current->notes, allocated, n) {
+							if(*allocated == true) {
+								// Store the pos
+								f32* f = PushType(f32, memory);
+								*f = n->text.container.pos.x;
+								f = PushType(f32, memory);
+								*f = n->text.container.pos.y;
+	
+								// Text contents
+								if(NoteHasTitle(n) == true)
+									Push(GetText(n->title), false, memory);
+								Push(Null, true, memory);
+	
+								if(GetTextLength(n->text) > 0)
+									Push(GetText(n->text), false, memory);
+								Push(Null, true, memory);
+							}
 						}
+						EndNotesMemoryLoop();
 					}
-					EndNotesMemoryLoop();
 					
 					SaveFile(GetMemory(memory), memory.size, path, Null);
 					Win32DisplayInfoBox("File saved!", Null, false);
 
 					Free(memory);
-					#endif
 				}
 			}
 			else if(ButtonClicked(m->load, osState) == true) {
@@ -488,7 +520,7 @@ GUIAppEntryPoint(instance) {
 		if(MouseOverlapsGUI(osState, GetTitleRectangle()) == true && IsValid(programState.backButton) == true && ButtonClicked(programState.backButton, osState) == true) // Back button clicked
 			CloseCurrentBoard();
 		else if(osState.mouseLeftDoubleClick == true && MouseOverlapsGUI(osState, GetTitleRectangle()) == true) { // Change title text
-			auto& tb = GetTitleTextBody();
+			auto& tb = GetTitleTextBody(GetCurrentBoard());
 			BeginTextUpdate(tb, osState.mousePos);
 			goto label_rendering;
 		}
@@ -531,7 +563,8 @@ GUIAppEntryPoint(instance) {
 			SetCurrentNote(Null);
 
 			// Set current note
-			BeginNotesMemoryLoop(allocated, n) {
+			auto* current = GetCurrentBoard();
+			BeginNotesMemoryLoop(current->notes, allocated, n) {
 				if(*allocated == true && MouseOverlapsCanvas(osState, GetNoteOverallRectangle(n)) == true) {
 					SetCurrentNote(n);
 					break;
@@ -560,7 +593,8 @@ GUIAppEntryPoint(instance) {
 			SetCurrentNote(Null);
 			
 			auto mousePosCanvas = ConvertToCanvasSpace(osState.mousePos.x, osState.mousePos.y);
-			BeginNotesMemoryLoop(allocated, n) {
+			auto* current = GetCurrentBoard();
+			BeginNotesMemoryLoop(current->notes, allocated, n) {
 				if(*allocated == true && MouseOverlapsCanvas(osState, GetNoteOverallRectangle(n)) == true) {
 					SetCurrentNote(n);
 					programState.state = program_state::NoteMoving;
@@ -667,7 +701,8 @@ GUIAppEntryPoint(instance) {
 		}
 		else if(Win32MouseLeftDownThisFrame(osState) == true && MouseIsWithinCanvasSpace(osState) == true) { // Check for selection
 			vector mousePos = ConvertToCanvasSpace(osState.mousePos);
-			BeginBoardsMemoryLoop(allocated, b) {
+			auto* current = GetCurrentBoard();
+			BeginBoardsMemoryLoop(current->boards, allocated, b) {
 				if(*allocated == true) {
 					Assert(IsValid(b->title) == true);
 					if(Overlap(UnpackVector(mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true) { // Select board itself
@@ -747,47 +782,56 @@ GUIAppEntryPoint(instance) {
 		SetCanvasProjetionMatrix();
 		
 		// @SECTION - Render boards
-		BeginBoardsMemoryLoop(allocated, b) {
-			if(*allocated == true) {
-				if(programState.state == program_state::NoteMoving && Overlap(UnpackVector(osState.mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true) // If moving a note and overlaps with board
-					DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 255, 0, 0); // Render red
-				else
-					DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 0, 255, 0); // Render green
-				Assert(IsValid(b->title) == true);
-				Render(b->title);
-			}
-		}
-		EndBoardsMemoryLoop();
-
-		// @SECTION - Render notes
-		BeginNotesMemoryLoop(allocated, n) {
-			if(*allocated == true) {
-				bool draw = true;
-				if(GetCurrentNote() == n && programState.state == program_state::NoteCreated) // Recently created notes will be drawn in front of the UI, further down
-					draw = false;
-
-				if(draw == true) {
-					DrawRectangleFull(UnpackRectangle(GetNoteOverallRectangle(n)), 255, 255, 255, 1);
-					DrawRectangleBorder(UnpackRectangle(GetNoteOverallRectangle(n)), UIBorderThickness, 230, 230, 230);
+		{
+			auto* current = GetCurrentBoard();
+			BeginBoardsMemoryLoop(current->boards, allocated, b) {
+				if(*allocated == true) {
+					if(programState.state == program_state::NoteMoving && Overlap(UnpackVector(osState.mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true) // If moving a note and overlaps with board
+						DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 255, 0, 0); // Render red
+					else
+						DrawRectangleFull(UnpackVector(b->pos), BoardIconSize, BoardIconSize, 0, 255, 0); // Render green
+					Assert(IsValid(b->title) == true);
+					Render(b->title);
 				}
 			}
+			EndBoardsMemoryLoop();
 		}
-		EndNotesMemoryLoop();
+
+		// @SECTION - Render notes
+		{
+			auto* current = GetCurrentBoard();
+			BeginNotesMemoryLoop(current->notes, allocated, n) {
+				if(*allocated == true) {
+					bool draw = true;
+					if(GetCurrentNote() == n && programState.state == program_state::NoteCreated) // Recently created notes will be drawn in front of the UI, further down
+						draw = false;
+	
+					if(draw == true) {
+						DrawRectangleFull(UnpackRectangle(GetNoteOverallRectangle(n)), 255, 255, 255, 1);
+						DrawRectangleBorder(UnpackRectangle(GetNoteOverallRectangle(n)), UIBorderThickness, 230, 230, 230);
+					}
+				}
+			}
+			EndNotesMemoryLoop();
+		}
 		if(GetCurrentNote() != Null && programState.state == program_state::NoteCreated) // Draw border on a selected note
 			DrawRectangleBorder(UnpackRectangle(GetNoteOverallRectangle(GetCurrentNote())), UIBorderThickness, 0, 0, 0);
 
 		// @TODO - Is Win32GetMousePoswidthinClient() needed anymore?
 
 		// Render notes text and title if it has one, then update note background rectangle
-		BeginNotesMemoryLoop(allocated, n) {
-			if(*allocated == true) {
-				if(GetTextLength(n->text) > 0)
-					Render(n->text);
-				if(NoteHasTitle(n) == true && GetTextLength(n->title) > 0)
-					Render(n->title);
+		{
+			auto* current = GetCurrentBoard();
+			BeginNotesMemoryLoop(current->notes, allocated, n) {
+				if(*allocated == true) {
+					if(GetTextLength(n->text) > 0)
+						Render(n->text);
+					if(NoteHasTitle(n) == true && GetTextLength(n->title) > 0)
+						Render(n->title);
+				}
 			}
+			EndNotesMemoryLoop();
 		}
-		EndNotesMemoryLoop();
 		
 		// Draw the overlying UI
 		SetGUIProjectionMatrix();
@@ -817,7 +861,7 @@ GUIAppEntryPoint(instance) {
 
 		// @SECTION - Render the title bar
 		{
-			auto& tb = GetTitleTextBody();
+			auto& tb = GetTitleTextBody(GetCurrentBoard());
 			DrawRectangleFull(UnpackRectangle(tb.container), 255, 255, 255, 1);
 			if(GetTextLength(tb) > 1)
 				Render(tb);

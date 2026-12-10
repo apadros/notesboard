@@ -130,12 +130,12 @@ program_external bool MouseOverlapsGUI(win32_state& osState, rectangle& r) {
 }
 
 program_external bool MouseIsWithinCanvasSpace(win32_state& osState) {
-	return osState.mousePos.x > GetTopRight(GetToolBar()->background).x && osState.mousePos.y < GetTitleTextBody().container.bottom;
+	return osState.mousePos.x > GetTopRight(GetToolBar()->background).x && osState.mousePos.y < GetTitleTextBody(GetCurrentBoard()).container.bottom;
 }
 
 program_external bool MouseOverlapsCanvas(win32_state& osState, rectangle& r) {
 	// Check first if within GUI space
-	if(osState.mousePos.x <= GetTopRight(GetToolBar()->background).x || osState.mousePos.y >= GetTitleTextBody().container.bottom)
+	if(osState.mousePos.x <= GetTopRight(GetToolBar()->background).x || osState.mousePos.y >= GetTitleTextBody(GetCurrentBoard()).container.bottom)
 		return false;
 	
 	auto pos = ConvertToCanvasSpace(osState.mousePos);
@@ -143,7 +143,7 @@ program_external bool MouseOverlapsCanvas(win32_state& osState, rectangle& r) {
 }
 
 program_external bool TitleIsBeingUpdated() {
-	return TextIsBeingUpdated() == true && GetCurrentTextBody() == &GetTitleTextBody();
+	return TextIsBeingUpdated() == true && GetCurrentTextBody() == &GetTitleTextBody(GetCurrentBoard());
 }
 
 program_external note* GetCurrentNote() {
@@ -560,7 +560,8 @@ program_external board* MouseOverlapsBoard(win32_state& osState) {
 		return Null;
 	
 	auto mousePos = ConvertToCanvasSpace(osState.mousePos);
-	BeginBoardsMemoryLoop(allocated, b) {
+	auto* current = GetCurrentBoard();
+	BeginBoardsMemoryLoop(current->boards, allocated, b) {
 		if(*allocated == true) {
 			Assert(IsValid(b->title) == true);
 			if(Overlap(UnpackVector(mousePos), UnpackVector(b->pos), BoardIconSize, BoardIconSize) == true || Overlap(UnpackVector(mousePos), UnpackRectangle(GetTextRectangle(b->title))) == true) // The folder itself or the text
@@ -592,7 +593,7 @@ program_external void OpenBoard(board* b) {
 	
 	// Add a go back button if not already present
 	if(IsValid(state->backButton) == false) {
-		auto& tb = GetTitleTextBody();
+		auto& tb = GetTitleTextBody(b);
 		f32   left = (tb.container.height - tb.textHeight) / 2;
 		f32   bottom = tb.container.bottom + left; // Same offset from bottom as for left from screen edge
 		f32   height = tb.textHeight;
@@ -640,21 +641,23 @@ program_external char* GetBoardTitle(board* b) {
 program_external void UpdateTitleText(string_args(text)) {
 	CheckStringArgs(UnpackStringArgs(text));
 	
-	auto& tb = GetTitleTextBody();
+	auto& tb = GetTitleTextBody(GetCurrentBoard());
 	ClearText(tb);
 	Insert(text, stringArgsLength(text), tb, 0);
 }
 
-program_external char* GetTitleText() {
-	auto& tb = GetCurrentBoard()->title;
+program_external char* GetTitleText(board* b) {
+	Assert(b != Null);
+	auto& tb = b->title;
 	if(GetTextLength(tb) > 0)
 		return AllocateString(GetText(tb), GetTextLength(tb));
 	else
 		return Null;
 }
 
-program_external text_body& GetTitleTextBody() {
-	return GetCurrentBoard()->title;
+program_external text_body& GetTitleTextBody(board* b) {
+	Assert(b != Null);
+	return b->title;
 }
 
 program_external board* GetCurrentBoard() {
@@ -666,5 +669,5 @@ program_external board* GetCurrentBoard() {
 }
 
 program_external rectangle GetTitleRectangle() {
-	return GetTitleTextBody().container;
+	return GetTitleTextBody(GetCurrentBoard()).container;
 }

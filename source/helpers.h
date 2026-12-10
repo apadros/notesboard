@@ -28,10 +28,10 @@ struct board {
 	} 			 canvas; // Treated as the GL projection matrix, initially takes up entire viewport, including title and tool bars
 };
 
-#define BeginBoardsMemoryLoop(_allocatedBoolPtrID, _boardID) BeginMemoryPoolLoop(GetCurrentBoard()->boards, _allocatedBoolPtrID, _memPtrID) \
-																														     board* _boardID = (board*)_memPtrID;
-#define BreakBoardsMemoryLoop()													     	break
-#define EndBoardsMemoryLoop() 													      EndMemoryPoolLoop()
+#define BeginBoardsMemoryLoop(_memory, _allocatedBoolPtrID, _boardID) BeginMemoryPoolLoop(_memory, _allocatedBoolPtrID, _memPtrID) { \
+																																			  board* _boardID = (board*)_memPtrID;
+#define BreakBoardsMemoryLoop()													     					break
+#define EndBoardsMemoryLoop() 													     					} EndMemoryPoolLoop()
 
 board* CreateBoard(vector pos, char* title);
 char* 	// Needs to be freed with Free(char*) if not Null
@@ -56,9 +56,9 @@ struct note {
 									 // Call GetTextLength(note->text) (APAD API) for the real length
 };
 
-#define   BeginNotesMemoryLoop(_allocatedBoolPtrID, _notePtrID) BeginMemoryPoolLoop(GetCurrentBoard()->notes, _allocatedBoolPtrID, _memPtrID) { \
-																														      note* _notePtrID = (note*)_memPtrID;
-#define   EndNotesMemoryLoop() 				                          } EndMemoryPoolLoop()
+#define   BeginNotesMemoryLoop(_memory, _allocatedBoolPtrID, _notePtrID) BeginMemoryPoolLoop(_memory, _allocatedBoolPtrID, _memPtrID) { \
+																																				   note* _notePtrID = (note*)_memPtrID;
+#define   EndNotesMemoryLoop() 				                          				 } EndMemoryPoolLoop()
 
 note*     CreateNote(vector pos, char* title, char* text);
 void 			DeleteNote(note* n);
@@ -181,8 +181,8 @@ bool    MouseOverlapsGUI(win32_state& osState, rectangle& r);
 // Title bar
 rectangle  GetTitleRectangle();
 char* 	   // Needs to be freed with Free(char*)
-					 GetTitleText();
-text_body& GetTitleTextBody();
+					 GetTitleText(board*);
+text_body& GetTitleTextBody(board* b);
 bool       TitleIsBeingUpdated();
 void 		   UpdateTitleText(string_args(text)); // Will update title bar and current board title
 
