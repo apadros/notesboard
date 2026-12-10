@@ -29,7 +29,8 @@ Functionality
 	- Boards @WIP
 		- Saving and loading need redoing - need to store board within boards etc
 		- Reset all matrix transformations when opening and closing boards @TEST
-		- Currently storing a copy of the board instead of the pointer within programStat.directories - fix @WIP
+		- Currently storing a copy of the board instead of the pointer within programStat.directories - fix @UPDATE
+			- Store first board fully, subsequent as pointers?
 	- Text container colours
 	- Horizontal (main) menu under the program title bar
 		- Bug where option continues to be highlighted when moving the mouse to the window title

@@ -575,8 +575,7 @@ program_external board* MouseOverlapsBoard(win32_state& osState) {
 program_external void OpenBoard(board* b) {
 	Assert(b != Null);
 	
-	PushPointer(b, programState.directories); // @WIP @TODO - This currently stores a full copy of the target board, need to store only the pointer
-	b = GetCurrentBoard();
+	PushPointer(b, programState.directories);
 	
 	// Update text_body container and text to title bar dimensions
 	b->title.textHeight = TitleBarTextHeight;
@@ -602,15 +601,15 @@ program_external void OpenBoard(board* b) {
 }
 
 program_external void CloseCurrentBoard() {
-	if(programState.directories.size > sizeof(board)) {
+	if(programState.directories.size > sizeof(board)) { // First board in memory stored as whole board, subsequent boards stored as pointers
 		auto* b = GetCurrentBoard();
 		
 		// Update text_body container and text to icon dimensions
 		b->title.textHeight = NoteTextHeight;
-		b->title.container = CreateRectangle(b->pos.x, b->pos.y - NoteTextHeight - NoteTextBorderOffset * 2, BoardIconSize, BoardIconSize);
-		b->title.textBorderOffset = (b->title.container.height - b->title.textHeight) / 2;
+		b->title.textBorderOffset = NoteTextBorderOffset;
+		b->title.container = CreateRectangle(b->pos.x, b->pos.y - b->title.textHeight - b->title.textBorderOffset * 2, BoardIconSize, b->title.textHeight + b->title.textBorderOffset * 2);
 		
-		Pop(sizeof(board), programState.directories); // @WIP @TODO - This currently pops a full copy of the target board, need to pop only a pointer
+		Pop(sizeof(board*), programState.directories);
 		
 		b = GetCurrentBoard();
 			
@@ -646,7 +645,6 @@ program_external void UpdateTitleText(string_args(text)) {
 	Insert(text, stringArgsLength(text), tb, 0);
 }
 
-// @WIP @TODO - Need to make it so initial board is stored fully, whereas from the second onwards only the pointer is stored
 program_external char* GetTitleText() {
 	auto& tb = GetCurrentBoard()->title;
 	if(GetTextLength(tb) > 0)
@@ -661,9 +659,10 @@ program_external text_body& GetTitleTextBody() {
 
 program_external board* GetCurrentBoard() {
 	Assert(programState.directories.size >= sizeof(board));
-	ui8* mem = (ui8*)GetEnd(programState.directories) - sizeof(board);
-	Assert(mem >= GetMemory(programState.directories));
-	return (board*)mem;
+	if(programState.directories.size == sizeof(board)) // Only base board stored
+		return (board*)GetMemory(programState.directories);
+	else
+		return *((board**)((ui8*)GetEnd(programState.directories) - sizeof(board*)));
 }
 
 program_external rectangle GetTitleRectangle() {

@@ -65,7 +65,7 @@ struct win32_state;
 dll_import bool 	ButtonClicked(button& b, win32_state& state);
 dll_import void 	FreeButtonText(button& b); // Call only if text was supplied to AllocateButton()
 dll_import bool   IsValid(button b);
-dll_import void 	Render( // Will render the background highlight colour
+dll_import void 	Render( // Will render the background highlight colour as well
 												  button& b, 
 												  ui8 		borderThickness, // Set to Null if no border wanted
 												  vector  mousePos,
@@ -97,7 +97,7 @@ dll_import text_body AllocateTextBody(f32  containerLeft,
 																			f32  textHeight, 
 																			ui16 maxLength, // Set to Null for no limit 
 																			ui8  flags);
-dll_import void 		 ClearText(text_body& tb);
+dll_import void 		 ClearText(text_body& tb); // Can call without checking GetTextLength() first
 dll_import void 		 FreeText(text_body& tb);
 dll_import char* 		 FindChar(char c, ui16 pos, bool scanForward, text_body& tb);
 dll_import char* 		 // Does NOT contains a null char, use GetTextLength(text_body&) for the length

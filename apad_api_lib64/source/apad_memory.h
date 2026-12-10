@@ -66,7 +66,7 @@ dll_import void 				Pop(ui32 size, memory_stack&); // If size >= stack.size, sta
 dll_import void*  			Push(ui32 size, memory_stack& stack); // Will initialise stack on first use
 dll_import void*			  Push(void* memory, ui32 size, memory_stack& stack); // Will initialise stack on first use
 #define                 PushInstance(_inst, _stack) Push(&(_inst), sizeof(_inst), (_stack))
-#define                 PushPointer(_ptr, _stack) 	Push((void*)(_ptr), sizeof(*(_ptr)), _stack);
+#define                 PushPointer(_ptr, _stack) 	Push((void*)(&(_ptr)), sizeof(_ptr), _stack);
 #define 								PushType(_type, _stack) 		(_type*)Push(sizeof(_type), (_stack))
 
 dll_import void  				Remove(ui32 size, ui32 offset, memory_stack& stack); // Will move contents beyond offset + size down to offset
