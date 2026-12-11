@@ -67,6 +67,7 @@ note* 	  SetCurrentNote( // Will set programState.state to NoteSelected
 													note* n); // Set n to Null to deselect current note, will set programState.state to Idle
 
 rectangle GetNoteOverallRectangle(note* n);
+vector& 	GetNotePos(note* n);
 bool 			NoteIsBeingUpdated();
 bool 		  NoteTextIsBeingUpdated();
 bool 			NoteTitleIsBeingUpdated();

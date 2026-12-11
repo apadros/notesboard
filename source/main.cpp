@@ -19,16 +19,20 @@ GUIAppEntryPoint(instance) {
 	#if 0
 	{
 		// auto file = LoadFile("%windir%\\Fonts\\arial.ttf");
-		int ret = AddFontResourceA("arial.ttf");
-		Assert(ret == 1);
-		// SendMessage(HWND_BROADCAST, WM_FONTCHANGE, NULL, NULL);
 		
-		HWND windowHandle = Win32GetGUIWindowHandle();
-		HDC dc = GetDC(windowHandle);
-		BOOL B = TextOutA(dc, 500, 500, "sample text", 11);
+		// Add font to system font table
+		if(AddFontResourceA("arial.ttf") == 1) {
+			auto ret = SendNotifyMessageA(HWND_BROADCAST, WM_FONTCHANGE, NULL, NULL); // @BUG - Program execution gets stuck here
+			int a = 01;
+		}
 		
 		// @TODO - Add Gdi32.lib to build.bat before testing any of this
 		
+		HWND windowHandle = Win32GetGUIWindowHandle();
+		HDC dc = GetDC(windowHandle);
+		BOOL B = TextOutA(dc, 500, 500, "SAMPLE TEXT", 11);
+		
+		#if 1
 		{
 			GLYPHMETRICS gm = {};
 			MAT2 mt;
@@ -38,14 +42,11 @@ GUIAppEntryPoint(instance) {
 			int a= 01;
 			Free(mem);
 		}
-		#if 0
-		// Remove manually added font
-		{
-			auto ret = RemoveFontResourceA("arial.ttf");
-			if(ret != 0)
-				SendMessage(HWND_BROADCAST, WM_FONTCHANGE, NULL, NULL);
-		}
 		#endif
+		
+		// Remove manually added font
+		// if(RemoveFontResourceA("arial.ttf") != 0)
+		// 	SendNotifyMessageA(HWND_BROADCAST, WM_FONTCHANGE, NULL, NULL); // @BUG - Program execution gets stuck here
 	}
 	#endif
 	
@@ -363,7 +364,6 @@ GUIAppEntryPoint(instance) {
 
 				char* path = SaveFileAsGUI(Null, Null, "Bola boards\0*.bb\0\0", Null); // Get save file path
 				if(path != Null) {
-					// @WIP
 					auto memory = AllocateStack();
 					
 					// @TODO - For each board, loop and store all notes, loop and store all boards
@@ -373,34 +373,53 @@ GUIAppEntryPoint(instance) {
 						auto* current = (board*)GetMemory(programState.directories);
 						PushInstance(current->pos, memory);
 						
-						char* text = GetTitleText(current);
-						if(text != Null) {
-							Push(text, Null, true, memory);
-							Free(text);
+						char* title = GetTitleText(current);
+						if(title != Null) {
+							Push(title, Null, true, memory);
+							Free(title);
 						}
 						
 						// Store notes
 						BeginNotesMemoryLoop(current->notes, allocated, n) {
 							if(*allocated == true) {
-								// @WIP - We need a way to indicate if note has stored a title
-								if(NoteHasTitle(n) == true && GetTextLength(n->title) > 0) { // Store title
+								// Position
+								auto pos = GetNotePos(n);
+								*(PushType(f32, memory)) = pos.x;
+								*(PushType(f32, memory)) = pos.y;
+								
+								// Title
+								if(NoteHasTitle(n) == true && GetTextLength(n->title) > 0) { // Store
 									char* text = GetText(n->title);
 									auto  length = GetTextLength(n->title);
-									// @WIP - Store
+									Push(text, length, true, memory);
 								}
+								else
+									Push(NullStringArgs, true, memory); // Add a null char regardless
 								
-								// @WIP - We need a way to indicate if note has stored text
-								if(GetTextLength(n->text) > 0) {
+								// Text
+								if(GetTextLength(n->text) > 0) { // Store
 									char* text = GetText(n->text);
 									auto  length = GetTextLength(n->text);
-									
+									Push(text, length, true, memory);
 								}
+								else
+									Push(NullStringArgs, true, memory); // Add a null char regardless
 							}
 						}
 						EndNotesMemoryLoop();
 						
-						// @WIP - Store boards
+						// @TODO - Store boards
 						BeginBoardsMemoryLoop(current->boards, allocated, b) {
+							// Position
+							*(PushType(f32, memory)) = b->pos.x;
+							*(PushType(f32, memory)) = b->pos.y;
+							
+							// Title
+							char* title = GetTitleText(b);
+							if(title != Null) {
+								Push(title, Null, true, memory);
+								Free(title);
+							}
 							
 						}
 						EndBoardsMemoryLoop();
@@ -419,30 +438,6 @@ GUIAppEntryPoint(instance) {
 								PushInstance(f->colour.blue.i, memory);
 							}
 						}
-					}
-					
-					// Notes
-					{
-						auto* current = GetCurrentBoard();
-						BeginNotesMemoryLoop(current->notes, allocated, n) {
-							if(*allocated == true) {
-								// Store the pos
-								f32* f = PushType(f32, memory);
-								*f = n->text.container.pos.x;
-								f = PushType(f32, memory);
-								*f = n->text.container.pos.y;
-	
-								// Text contents
-								if(NoteHasTitle(n) == true)
-									Push(GetText(n->title), false, memory);
-								Push(Null, true, memory);
-	
-								if(GetTextLength(n->text) > 0)
-									Push(GetText(n->text), false, memory);
-								Push(Null, true, memory);
-							}
-						}
-						EndNotesMemoryLoop();
 					}
 					
 					SaveFile(GetMemory(memory), memory.size, path, Null);
@@ -612,7 +607,7 @@ GUIAppEntryPoint(instance) {
 			Assert(n != Null);
 
 			// Mouse moves in viewport space
-			vector newPosCanvas = n->text.container.pos + ConvertToCanvasSpace(osState.mouseTranslation);
+			vector newPosCanvas = GetNotePos(n) + ConvertToCanvasSpace(osState.mouseTranslation);
 
 			// When moving a new note outside of the toolbar, ensure it can't be moved back in
 			if(programState.state == program_state::NoteCreated) {
@@ -622,7 +617,7 @@ GUIAppEntryPoint(instance) {
 			}
 
 			// Move
-			n->text.container.pos = newPosCanvas;
+			GetNotePos(n) = newPosCanvas;
 			if(NoteHasTitle(n) == true) {
 				n->title.container.left = n->text.container.left;
 				n->title.container.bottom = GetTopRight(n->text.container).y;
@@ -637,8 +632,8 @@ GUIAppEntryPoint(instance) {
 			// If the note was just created, drop it outside of the toolbar
 			Assert(GetCurrentNote() != Null);
 			f32 toolbarEdgeCanvas = ConvertToCanvasSpace(programState.toolBar.background.left + programState.toolBar.background.width, Null).x;
-			if(n->text.container.pos.x < toolbarEdgeCanvas && programState.state == program_state::NoteCreated)
-				n->text.container.pos.x = toolbarEdgeCanvas;
+			if(GetNotePos(n).x < toolbarEdgeCanvas && programState.state == program_state::NoteCreated)
+				GetNotePos(n).x = toolbarEdgeCanvas;
 
 			// Check if dropped into another board
 			auto* f = MouseOverlapsBoard(osState);

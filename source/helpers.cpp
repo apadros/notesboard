@@ -671,3 +671,8 @@ program_external board* GetCurrentBoard() {
 program_external rectangle GetTitleRectangle() {
 	return GetTitleTextBody(GetCurrentBoard()).container;
 }
+
+program_external vector& GetNotePos(note* n) {
+	Assert(n != Null);
+	return n->text.container.pos;
+}

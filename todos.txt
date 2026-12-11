@@ -26,9 +26,10 @@ Functionality
 	- Position mouse cursor more accurately on text body when double clicking it - currently works but is somewhat inaccurate
 		- Change the mouse image to the cursor and back
 	- Setting a custom colour for the note background
-	- Boards @WIP
-		- Saving and loading need redoing - need to store board within boards etc @WIP
-		- Reset all matrix transformations when opening and closing boards @TEST
+	- Boards
+		- Saving and loading need redoing
+			- Need to have a look a binary trees and node traversal stuff
+			- Store all canvas changes
 	- Text container colours
 	- Horizontal (main) menu under the program title bar
 		- Bug where option continues to be highlighted when moving the mouse to the window title
